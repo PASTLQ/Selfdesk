@@ -3,6 +3,7 @@ import { Seg } from '../ui'
 import { patchNote, addTask, get, addNote, newNote } from '../store'
 import { renderMd } from '../lib/md'
 import type { Note } from '../types'
+import { listKeyDown } from '../lib/listEdit'
 
 export function DocEditor({ note, openNote }: { note: Note; openNote: (id: string) => void }) {
   const [mode, setMode] = useState<'edit' | 'split' | 'view'>(window.innerWidth > 900 ? 'split' : 'edit')
@@ -21,7 +22,7 @@ export function DocEditor({ note, openNote }: { note: Note; openNote: (id: strin
         <div className="toolbar"><button className="btn btn-sm" onClick={toTasks}>チェック項目をタスク化</button></div>
       </div>
       <div className={'doc-ed' + (mode === 'split' ? ' split' : '')}>
-        {mode !== 'view' && <textarea aria-label="本文" value={note.body} placeholder={'# 見出し\n- [ ] チェックリスト\n[[他のメモへのリンク]]'} onChange={e => setBody(e.target.value)} />}
+        {mode !== 'view' && <textarea aria-label="本文" value={note.body} placeholder={'# 見出し\n- [ ] チェックリスト\n[[他のメモへのリンク]]'} onChange={e => setBody(e.target.value)} onKeyDown={e => listKeyDown(e)} />}
         {mode !== 'edit' && <div className="md well" style={{ padding: 0 }}>{renderMd(note.body, wiki, toggle)}</div>}
       </div>
     </div>

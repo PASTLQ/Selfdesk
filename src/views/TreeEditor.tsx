@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, type View } from './Canvas'
 import { patchNote, addTask, get } from '../store'
 import { uid } from '../lib/date'
-import { treeToOutline, outlineToTree } from '../lib/outline'
+import { treeToOutline, outlineToForest } from '../lib/outline'
+import { listKeyDown } from '../lib/listEdit'
 import type { Note, TreeNode } from '../types'
 
 const W = 200, GX = 90, GY = 14
@@ -23,7 +24,7 @@ export function TreeEditor({ note }: { note: Note }) {
       const rs = ch.map(c => place(c.id, d + 1)); const mid = (rs[0][0] + rs[rs.length - 1][1]) / 2 - h / 2
       out[id] = { x: d * (W + GX), y: mid }; return [Math.min(mid, rs[0][0]), Math.max(mid + h, rs[rs.length - 1][1])]
     }
-    const root = tree.find(n => n.parent === null); if (root) place(root.id, 0)
+    kids(null).forEach((r, i) => { if (i) cursor += GY * 2; place(r.id, 0) })
     return out
   }, [tree, heights.current]) // eslint-disable-line
   useLayoutEffect(() => { let ch = false; box.current?.querySelectorAll<HTMLElement>('[data-nid]').forEach(el => { const h = el.offsetHeight; const id = el.dataset.nid!; if (heights.current[id] !== h) { heights.current[id] = h; ch = true } }); if (ch) force(x => x + 1) })
@@ -37,9 +38,9 @@ export function TreeEditor({ note }: { note: Note }) {
     set(nt.map(n => n.parent === parent ? { ...n, order: ord.get(n.id)! } : n.id === parent ? { ...n, collapsed: false } : n)); setSel(id); setEditing(id)
   }
   const remove = (id: string) => {
-    const cur = T(); const n = cur.find(x => x.id === id); if (!n || n.parent === null) return
+    const cur = T(); const n = cur.find(x => x.id === id); if (!n || (n.parent === null && kids(null, cur).length < 2)) return
     const gone = new Set<string>([id]); let ch = true; while (ch) { ch = false; cur.forEach(t => { if (t.parent && gone.has(t.parent) && !gone.has(t.id)) { gone.add(t.id); ch = true } }) }
-    set(cur.filter(t => !gone.has(t.id))); setSel(n.parent)
+    const rest = cur.filter(t => !gone.has(t.id)); set(rest); setSel(n.parent ?? kids(null, rest)[0].id)
   }
   const setText = (id: string, text: string) => set(T().map(n => n.id === id ? { ...n, text } : n))
   const commit = (id: string, text: string) => { const t = text.trim(); const n = T().find(x => x.id === id); setEditing(null); if (!t && n && n.parent !== null && !n.text) { remove(id); return } if (t !== n?.text) setText(id, t || n?.text || ''); box.current?.focus() }
@@ -73,14 +74,14 @@ export function TreeEditor({ note }: { note: Note }) {
         <button className="btn btn-sm" onClick={() => selNode && (selNode.parent === null ? add(selNode.id) : add(selNode.parent, selNode))}>兄弟を追加 (Enter)</button>
         <button className="btn btn-sm" onClick={() => selNode && setEditing(selNode.id)}>編集 (F2)</button>
         <button className="btn btn-sm" onClick={() => selNode && set(tree.map(t => t.id === sel ? { ...t, collapsed: !t.collapsed } : t))}>折りたたみ (Space)</button>
-        <button className="btn btn-sm" onClick={() => selNode && remove(selNode.id)} disabled={!selNode || selNode.parent === null}>削除</button>
+        <button className="btn btn-sm" onClick={() => selNode && remove(selNode.id)} disabled={!selNode || (selNode.parent === null && kids(null).length < 2)}>削除</button>
         <button className="btn btn-sm" onClick={toTask}>タスクにする</button>
         <button className="btn btn-sm" onClick={() => setOutline(outline === null ? treeToOutline(tree) : null)}>{outline === null ? 'テキストで編集' : 'ツリーに戻る'}</button>
       </div>
       {outline !== null ? (
-        <div className="field"><label htmlFor="ol">インデントで階層を表します(1行目がルート)。貼り付けにも対応。</label>
-          <textarea id="ol" style={{ minHeight: '55vh', fontFamily: 'ui-monospace, monospace' }} value={outline} onChange={e => setOutline(e.target.value)} />
-          <button className="btn btn-primary" onClick={() => { set(outlineToTree(outline)); setOutline(null) }}>この内容でツリーを作り直す</button></div>
+        <div className="field"><label htmlFor="ol">Markdown の箇条書き(- / * / 1.)で階層を表します。Enter で次の項目、Tab / Shift+Tab で字下げ・字上げ。各ツリーの1行目がルート、空行で別のツリーになります。貼り付けにも対応。</label>
+          <textarea id="ol" style={{ minHeight: '55vh', fontFamily: 'ui-monospace, monospace' }} value={outline} onChange={e => setOutline(e.target.value)} onKeyDown={e => listKeyDown(e, { anyLineTab: true })} />
+          <button className="btn btn-primary" onClick={() => { set(outlineToForest(outline)); setOutline(null) }}>この内容でツリーを作り直す</button></div>
       ) : (
         <div ref={box} tabIndex={0} onKeyDown={onKey} aria-label="ロジックツリー。矢印キーで移動、Tabで子を追加、Enterで兄弟を追加" style={{ outline: 'none' }}>
           <Canvas view={view} setView={setView} svg={paths}>
@@ -88,7 +89,7 @@ export function TreeEditor({ note }: { note: Note }) {
               return <div key={n.id} data-nid={n.id} className={'tnode' + (n.parent === null ? ' root' : '') + (sel === n.id ? ' isel' : '')} style={{ left: p.x, top: p.y, width: W }}
                 onClick={() => { setSel(n.id); box.current?.focus() }} onDoubleClick={() => setEditing(n.id)}>
                 {editing === n.id ? <input autoFocus aria-label="ノードの文字" defaultValue={n.text} onFocus={e => e.target.select()} onBlur={e => commit(n.id, e.target.value)}
-                  onKeyDown={e => { e.stopPropagation(); const v = (e.target as HTMLInputElement).value; if (e.key === 'Enter') { e.preventDefault(); commit(n.id, v); } else if (e.key === 'Escape') { setEditing(null); box.current?.focus() } else if (e.key === 'Tab') { e.preventDefault(); commit(n.id, v); setTimeout(() => add(n.id), 0) } }} />
+                  onKeyDown={e => { e.stopPropagation(); if (e.nativeEvent.isComposing || e.keyCode === 229) return /* 日本語入力の変換確定 */; const v = (e.target as HTMLInputElement).value; if (e.key === 'Enter') { e.preventDefault(); commit(n.id, v); } else if (e.key === 'Escape') { setEditing(null); box.current?.focus() } else if (e.key === 'Tab') { e.preventDefault(); commit(n.id, v); setTimeout(() => add(n.id), 0) } }} />
                   : <span className="grow">{n.text || '(空)'}</span>}
                 {has && <button className="fold btn-quiet" style={{ border: 0, background: 'none', cursor: 'pointer', minWidth: 24, minHeight: 24, color: 'inherit' }} aria-label={n.collapsed ? '展開' : '折りたたむ'} onClick={e => { e.stopPropagation(); set(tree.map(t => t.id === n.id ? { ...t, collapsed: !t.collapsed } : t)) }}>{n.collapsed ? `+${kids(n.id).length}` : '−'}</button>}
               </div> })}

@@ -4,6 +4,8 @@ import { rollup, wbs, canMove, descendants, isActionable, projectOf } from '../s
 import { outlineToTasks } from '../src/core/wbs-outline'
 import { defineCollection, validateItem } from '../src/core/collections'
 import { relatedChoices, relatedOf, resolveRelated, toggleRef, withRelated, tasksRelatedTo } from '../src/core/links'
+import { outlineToForest, treeToOutline } from '../src/lib/outline'
+import { onEnter, onTab } from '../src/lib/listEdit'
 import { layoutTree, canDropOn } from '../src/core/tree-layout'
 import type { Task, Data, Wish } from '../src/types'
 
@@ -50,6 +52,30 @@ t('WBS一括: インデント・◆・■・クイック記法', () => {
   assert.equal(by('市場調査').parent, 'P'); assert.equal(by('競合を調べる').parent, by('市場調査').id); assert.equal(by('顧客に聞く').priority, 2)
   assert.equal(by('企画承認').milestone, true); assert.equal(by('企画承認').parent, 'P'); assert.equal(by('子プロジェクト').isProject, true); assert.equal(by('市場調査').est, 180)
   assert.deepEqual(['市場調査', '企画承認', '子プロジェクト'].map(s => by(s).order), [0, 1, 2])
+})
+t('ロジックツリー: Markdown箇条書き→ツリー、空行で別のツリー', () => {
+  const f = outlineToForest('# 売上\n- 広告\n  - SNS\n- 価格\n\n- 別の話題\n  1. 詳細\n\n\n')
+  const roots = f.filter(x => x.parent === null); assert.deepEqual(roots.map(r => [r.text, r.order]), [['売上', 0], ['別の話題', 1]])
+  const by = (s: string) => f.find(x => x.text === s)!
+  assert.equal(by('SNS').parent, by('広告').id); assert.equal(by('価格').parent, by('売上').id); assert.equal(by('詳細').parent, by('別の話題').id); assert.equal(f.length, 6)
+  assert.equal(outlineToForest('').length, 1); assert.equal(outlineToForest(treeToOutline(f)).filter(x => x.parent === null).length, 2)
+})
+t('箇条書きの編集: Enterで記号を引き継ぎ、空なら字上げ/解除、Tabで字下げ', () => {
+  const run = (v: string, s: number, e = s, f = onEnter) => { const r = f(v, s, e); return r && v.slice(0, r.from) + r.text + v.slice(r.to) + '|' + r.caret }
+  assert.equal(run('- 広告', 4), '- 広告\n- |7')
+  assert.equal(run('  * SNS', 7), '  * SNS\n  * |12')
+  assert.equal(run('9. 九', 4), '9. 九\n10. |9')
+  assert.equal(run('- [x] 済み', 8), '- [x] 済み\n- [ ] |15')
+  assert.equal(run('- 広告\n  - ', 9), '- 広告\n- |7')
+  assert.equal(run('- 広告\n- ', 7), '- 広告\n|5')
+  assert.equal(run('ただの文', 4), null)
+  assert.equal(run('- 前後', 1), null)
+  const tab = (v: string, s: number, e: number, back: boolean, any = true) => { const r = onTab(v, s, e, back, any); return r && v.slice(0, r.from) + r.text + v.slice(r.to) }
+  assert.equal(tab('- a\n- b', 6, 6, false), '- a\n  - b')
+  assert.equal(tab('- a\n  - b\n  - c', 4, 15, true), '- a\n- b\n- c')
+  assert.equal(tab('本文', 1, 1, false, false), null)
+  const f = outlineToForest(treeToOutline(outlineToForest('売上\n  広告\n    SNS')))
+  assert.equal(treeToOutline(f), '- 売上\n  - 広告\n    - SNS'); assert.equal(f.find(x => x.text === 'SNS')!.parent, f.find(x => x.text === '広告')!.id)
 })
 t('コレクション: 定義の検証と入力の検証', () => {
   assert.throws(() => defineCollection({ id: 'Task', label: '', description: '', fields: [], titleField: 'x', version: 1 }))
