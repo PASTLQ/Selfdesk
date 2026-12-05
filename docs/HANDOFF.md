@@ -63,6 +63,7 @@ docs/                 GOVERNANCE / EXTENDING / AI_CONNECT / CHANGELOG-DATA / こ
 ## 4. データモデルの要点
 - **1本の階層ツリー**: プロジェクト・タスク・Todo の境界は主観なので、すべて `Task` を `parent` でつなぐ。
   - プロジェクト = `isProject: true`(+ `goal` 目標 / `doneWhen` 完了条件 / `approach` 進め方)。昇格・降格は `isProject` の切替だけ(データは壊れない)。
+  - プロジェクトは入れ子にできる(子プロジェクト = 最も近い祖先プロジェクトがその項目であるプロジェクト。`core/tree.ts` の `subProjects`)。長期の取り組みを親にし、期限と完了条件のある短期プロジェクトを子にする運用を想定。一覧カード・詳細の「子プロジェクト」欄・MCP の `get_overview`(`child_projects` に入れ子)・`list_projects parent_id` が対応。
   - 子を持つ項目 = WBS の親(進捗は子孫の**葉**の完了率から計算)。子を持たない項目 = 実際に手を動かす葉。葉の中の細かい手順は `Task.subs`(Todo)。
   - 「やること」の一覧(今日・タスク・カレンダーの未配置)には**葉のみ**を出す(`isActionable`)。プロジェクトとWBS親は出さない。
   - 旧 `Task.project`(文字列)は**廃止**。`normalize()` が読み込み時に親プロジェクトへ移行する(ID は `p_<名前のハッシュ>`)。`Data.projects` は常に空。

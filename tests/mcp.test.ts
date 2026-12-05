@@ -46,6 +46,15 @@ await t('昇格/降格(update_task) と 削除時の子の付け替え', async (
   assert.equal((await call('update_task', { id: m.id, is_project: true, goal: '準備を終える' })).v.is_project, true)
   await call('delete_task', { id: m.id }); const g2 = (await call('get_project', { id: pid })).v; assert.ok(g2.wbs.some((r: any) => r.title === '資本金を決める' && r.depth === 0))
 })
+await t('プロジェクトの入れ子: 子プロジェクトが一覧・概況に出る', async () => {
+  const root = (await call('create_project', { title: 'ブランド', goal: 'ビジョン' })).v
+  const grp = (await call('add_task', { title: '制作', parent_id: root.id })).v
+  const kid = (await call('create_project', { title: 'ロゴ制作', parent_id: grp.id, done_when: 'ロゴ確定', wbs_outline: '案を出す' })).v
+  const l = (await call('list_projects', { parent_id: root.id })).v; assert.deepEqual(l.map((x: any) => x.title), ['ロゴ制作'])
+  assert.equal((await call('list_projects')).v.find((x: any) => x.id === root.id).child_projects, 1)
+  const ov = (await call('get_overview')).v.active_projects.find((x: any) => x.id === root.id); assert.equal(ov.child_projects[0].id, kid.id)
+  await call('delete_task', { id: kid.id }); await call('delete_task', { id: grp.id }); await call('delete_task', { id: root.id })
+})
 await t('やりたいこと: 追加→昇格→達成', async () => {
   const w = (await call('add_wish', { title: '下呂温泉に行く', category: '旅行' })).v; assert.equal(w.status, 'someday')
   const pr = (await call('promote_wish', { id: w.id })).v; assert.equal(pr.wish.status, 'planned'); assert.equal(pr.project.is_project, true)

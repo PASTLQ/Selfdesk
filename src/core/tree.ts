@@ -57,3 +57,9 @@ export function wbs(tasks: Task[], rootId: string, collapsed: Set<string> = new 
 export const nextOrder = (tasks: Task[], parent: string | undefined) => Math.max(-1, ...childrenOf(tasks, parent).map(t => t.order ?? 0)) + 1
 /** トップレベルのプロジェクト(親プロジェクトを持たない isProject) */
 export const rootProjects = (tasks: Task[]) => tasks.filter(t => t.isProject && !projectOf(tasks, t.id))
+/** 直属の子プロジェクト(WBSの順。間にWBSの親を挟んでいても含み、子プロジェクトの中までは潜らない) */
+export function subProjects(tasks: Task[], id: string): Task[] {
+  const out: Task[] = []; const seen = new Set([id])
+  const walk = (pid: string) => childrenOf(tasks, pid).forEach(c => { if (seen.has(c.id)) return; seen.add(c.id); if (c.isProject) out.push(c); else walk(c.id) })
+  walk(id); return out
+}

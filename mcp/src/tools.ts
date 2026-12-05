@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { Data, Task, Ev, Note, TreeNode, BNode, BEdge, Wish } from '../../src/types'
 import { addDays, today, hm, fromHm, dow, uid, addMonths } from '../../src/lib/date'
 import { treeToOutline, outlineToTree } from '../../src/lib/outline'
-import { ancestors, childrenOf, descendants, hasChildren, isActionable, nextOrder, projectOf, rollup, rootProjects, wbs, canMove } from '../../src/core/tree'
+import { ancestors, childrenOf, descendants, hasChildren, isActionable, nextOrder, projectOf, rollup, rootProjects, subProjects, wbs, canMove } from '../../src/core/tree'
 import { outlineToTasks } from '../../src/core/wbs-outline'
 import { validateItem, type CollectionDef } from '../../src/core/collections'
 import { COLLECTIONS } from '../../src/collections'
@@ -18,6 +18,7 @@ export const GUIDE = `SelfDesk はユーザーの生活管理の「正(source of
 ■ データの考え方
 - プロジェクト・タスク・Todoは「1本の階層ツリー」。プロジェクト = 目標(goal)と完了条件(done_when)を持つ項目(is_project=true)。子を持つ項目はWBSの親、子を持たない項目(葉)が実際に手を動かす単位。葉の中の細かい手順は subtasks(Todo)。
 - 境界は主観。迷ったら葉のタスクとして作り、規模が大きいと分かったら update_task is_project=true で昇格させる。WBSは add_wbs で、インデントのアウトラインから一括作成できる。
+- プロジェクトは入れ子にできる。終わりの見えない長期の取り組み(例: ブランドの立ち上げ)は親プロジェクトにして目標=ビジョンを持たせ、期限と完了条件のはっきりした短期の取り組みを create_project parent_id=親 で子プロジェクトとして作る。期限管理・進捗確認は子プロジェクトの単位で行う。
 - 進捗は葉の完了率から自動計算される(get_project / list_projects)。プロジェクト自体を完了にするのは、完了条件を満たしたとユーザーが言ったとき。
 - タグ: タスクには、プロジェクト・やりたいこと自体を「タグ」として付けられる(related。階層とは別の横のつながり)。例: 旅費を調べる に やりたいこと「下呂温泉に行く」を付ける。自由な文字列のラベルは tags。
 - やりたいこと(wishes)は義務ではない願望リスト(例: 下呂温泉に行く)。プロジェクトとは別。「やる」と決まったら promote_wish、叶ったら complete_wish(感想も残す)。
@@ -68,7 +69,7 @@ export function createServer(io: IO): McpServer {
   server.registerTool('get_guide', { description: 'SelfDesk の使い方とデータの考え方(プロジェクト/タスク/やりたいこと/コレクション)を返す。迷ったら読む。', inputSchema: {}, annotations: { readOnlyHint: true } }, async () => out(GUIDE))
 
   /* ---------------- 読み取り ---------------- */
-  server.registerTool('get_overview', { description: '指定日(省略で今日)の概況を返す: その日のタスク(期限切れ/当日期限/時間確保済み)、予定、習慣、進行中のプロジェクトの進捗、やりたいこと件数。まず最初に呼ぶとよい。Googleカレンダーの予定は含まれない。', inputSchema: { date: D.optional() }, annotations: { readOnlyHint: true } },
+  server.registerTool('get_overview', { description: '指定日(省略で今日)の概況を返す: その日のタスク(期限切れ/当日期限/時間確保済み)、予定、習慣、進行中のプロジェクトの進捗(子プロジェクトは child_projects に入れ子で入る)、やりたいこと件数。まず最初に呼ぶとよい。Googleカレンダーの予定は含まれない。', inputSchema: { date: D.optional() }, annotations: { readOnlyHint: true } },
     wrap(async ({ date }: { date?: string }) => read(d => {
       const day = date || today()
       const open = d.tasks.filter(t => !t.done && isActionable(d.tasks, t))
@@ -79,7 +80,7 @@ export function createServer(io: IO): McpServer {
         time_blocked_today: open.filter(t => t.block?.date === day).sort((a, b) => a.block!.start - b.block!.start).map(fmtTask),
         events_today: d.events.filter(e => e.date === day).sort((a, b) => a.start - b.start).map(fmtEv),
         habits: d.habits.filter(h => !h.archived && h.days.includes(dow(day))).map(h => ({ id: h.id, name: h.name, done: !!h.log[day] })),
-        active_projects: rootProjects(d.tasks).filter(p => !p.done && !p.archived).map(p => ({ id: p.id, title: p.title, goal: p.goal || undefined, ...fmtRoll(d, p) })),
+        active_projects: rootProjects(d.tasks).filter(p => !p.done && !p.archived).map(function act(p: Task): Record<string, unknown> { const kids = subProjects(d.tasks, p.id).filter(c => !c.done && !c.archived); return { id: p.id, title: p.title, goal: p.goal || undefined, due: p.due, ...fmtRoll(d, p), child_projects: kids.length ? kids.map(act) : undefined } }),
         upcoming_milestones: d.tasks.filter(t => t.milestone && !t.done && t.due && t.due >= day).sort((a, b) => a.due!.localeCompare(b.due!)).slice(0, 5).map(fmtTask),
         wishes: { planned: d.wishes.filter(w => w.status === 'planned').length, someday: d.wishes.filter(w => w.status === 'someday').length },
         counts: { open_tasks: open.length, unscheduled_open_tasks: open.filter(t => !t.block).length, notes: d.notes.length },
@@ -102,10 +103,10 @@ export function createServer(io: IO): McpServer {
   server.registerTool('get_task', { description: 'タスク(またはプロジェクト)1件の詳細を返す', inputSchema: { id: z.string() }, annotations: { readOnlyHint: true } }, wrap(async ({ id }: { id: string }) => read(d => fmtTask(find(d.tasks, id, 'タスク')))))
 
   /* ---------------- プロジェクト(階層ツリー) ---------------- */
-  server.registerTool('list_projects', { description: 'プロジェクトの一覧と進捗。parent_id 省略でトップレベル、指定でその直下の子プロジェクト。進捗は配下の葉タスクの完了率。', inputSchema: { status: z.enum(['open', 'done', 'all']).optional(), parent_id: z.string().optional() }, annotations: { readOnlyHint: true } },
+  server.registerTool('list_projects', { description: 'プロジェクトの一覧と進捗。parent_id 省略でトップレベル、指定でその直属の子プロジェクト(間にWBSの親を挟んでいても含む)。進捗は配下の葉タスクの完了率。', inputSchema: { status: z.enum(['open', 'done', 'all']).optional(), parent_id: z.string().optional() }, annotations: { readOnlyHint: true } },
     wrap(async (a: { status?: string; parent_id?: string }) => read(d => {
-      const base = a.parent_id ? childrenOf(d.tasks, a.parent_id).filter(t => t.isProject) : rootProjects(d.tasks)
-      return base.filter(p => !p.archived && (a.status === 'all' ? true : a.status === 'done' ? p.done : !p.done)).map(p => ({ ...fmtTask(p), ...fmtRoll(d, p), child_projects: childrenOf(d.tasks, p.id).filter(c => c.isProject).length }))
+      const base = a.parent_id ? subProjects(d.tasks, find(d.tasks, a.parent_id, 'プロジェクト').id) : rootProjects(d.tasks)
+      return base.filter(p => !p.archived && (a.status === 'all' ? true : a.status === 'done' ? p.done : !p.done)).map(p => ({ ...fmtTask(p), ...fmtRoll(d, p), child_projects: subProjects(d.tasks, p.id).length }))
     })))
   server.registerTool('get_project', { description: 'プロジェクト1件の全体像: 目標・完了条件・アプローチ、進捗、マイルストーン、WBS(階層と番号つき)。WBSの各行のIDで update_task / complete_task / move_task ができる。', inputSchema: { id: z.string().describe('プロジェクトのIDまたは名前'), include_done: z.boolean().optional().describe('完了済みの項目もWBSに含める(既定 true)') }, annotations: { readOnlyHint: true } },
     wrap(async (a: { id: string; include_done?: boolean }) => read(d => {

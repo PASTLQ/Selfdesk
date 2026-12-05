@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useStore, patchTask, addTask, addWbs, moveTask, shiftTask, toggleTask } from '../store'
-import { ancestors, rollup, wbs, childrenOf, descendants, hasChildren } from '../core/tree'
+import { ancestors, rollup, wbs, childrenOf, descendants, hasChildren, subProjects } from '../core/tree'
+import { ProjectCard } from './ProjectCard'
 import { parseQuick } from '../lib/quick'
 import { today, fmtShort, durLabel } from '../lib/date'
 import { renderMd } from '../lib/md'
@@ -11,14 +12,16 @@ import type { Task } from '../types'
 export function ProjectDetail({ id, nav }: { id: string; nav: (p: string) => void }) {
   const tasks = useStore(s => s.tasks); const p = tasks.find(t => t.id === id)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set()); const [adding, setAdding] = useState<string | null>(null); const [text, setText] = useState('')
-  const [ap, setAp] = useState<'edit' | 'view'>('view'); const [bulk, setBulk] = useState(false); const [bulkText, setBulkText] = useState('')
+  const [ap, setAp] = useState<'edit' | 'view'>('view'); const [subTitle, setSubTitle] = useState(''); const [bulk, setBulk] = useState(false); const [bulkText, setBulkText] = useState('')
   const td = today()
   const r = useMemo(() => rollup(tasks, id, td), [tasks, id, td])
   const rows = useMemo(() => wbs(tasks, id, collapsed), [tasks, id, collapsed])
+  const kids = useMemo(() => subProjects(tasks, id).filter(c => !c.archived).sort((a, b) => Number(a.done) - Number(b.done)), [tasks, id])
   const miles = useMemo(() => descendants(tasks, id).filter(t => t.milestone).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999')), [tasks, id])
   if (!p) return <div className="stack"><p className="muted">プロジェクトが見つかりません。</p><a className="btn" href="#/projects">一覧へ</a></div>
   const trail = ancestors(tasks, id).reverse()
   const add = (parent: string, e: React.FormEvent) => { e.preventDefault(); const q = parseQuick(text); if (q.title) { const { project: _p, ...rest } = q; addTask({ ...rest, parent }) } setText(''); setAdding(null) }
+  const addSub = (e: React.FormEvent) => { e.preventDefault(); const t = subTitle.trim(); if (!t) return; addTask({ title: t, isProject: true, goal: '', doneWhen: '', parent: id }); setSubTitle('') }
   const indent = (t: Task) => { const sib = childrenOf(tasks, t.parent); const i = sib.findIndex(x => x.id === t.id); if (i > 0) moveTask(t.id, sib[i - 1].id) }
   const outdent = (t: Task) => { const par = tasks.find(x => x.id === t.parent); if (par && par.id !== id) moveTask(t.id, par.parent) }
   const toggle = (k: string) => setCollapsed(c => { const n = new Set(c); n.has(k) ? n.delete(k) : n.add(k); return n })
@@ -40,6 +43,11 @@ export function ProjectDetail({ id, nav }: { id: string; nav: (p: string) => voi
     <section className="stack"><div className="row" style={{ justifyContent: 'space-between' }}><h2 className="sec-h" style={{ margin: 0 }}>アプローチ(進め方・方針)</h2><Seg value={ap} onChange={setAp} items={[['view', '表示'], ['edit', '編集']]} /></div>
       {ap === 'edit' ? <div className="field"><textarea aria-label="アプローチ" style={{ minHeight: 140 }} value={p.approach || ''} onChange={e => patchTask(id, { approach: e.target.value })} placeholder="Markdownで書けます。方針・前提・リスク・参考リンクなど" /></div>
         : <div className="md plate" style={{ padding: 'var(--s3) var(--s4)' }}>{p.approach ? renderMd(p.approach, () => {}, () => {}) : <span className="muted">まだ書かれていません。「編集」から記入できます。</span>}</div>}
+    </section>
+    <section className="stack" aria-label="子プロジェクト"><h2 className="sec-h" style={{ margin: 0 }}>子プロジェクト</h2>
+      {kids.length > 0 ? <div className="cards">{kids.map(c => <ProjectCard key={c.id} p={c} />)}</div>
+        : <p className="small muted">長期の取り組みは、期限と完了条件のはっきりした短期のプロジェクトに分けて進められます。</p>}
+      <form className="quick" onSubmit={addSub}><input aria-label="子プロジェクトを追加" placeholder="子プロジェクトを追加  例: ロゴを決める" value={subTitle} onChange={e => setSubTitle(e.target.value)} /><button className="btn" type="submit">作成</button></form>
     </section>
     <section className="stack"><h2 className="sec-h" style={{ margin: 0 }}>マイルストーン</h2>
       {miles.length ? <div className="rows">{miles.map(m => <div className="trow" key={m.id}><Check on={m.done} onChange={() => toggleTask(m.id)} label={m.title + 'を完了'} /><button className="tt" onClick={() => openTask(m.id)}><b>◆ {m.title}</b><span className="meta">{m.due ? <span className={!m.done && m.due < td ? 'late' : ''}>{fmtShort(m.due)}</span> : <span>日付未設定</span>}</span></button></div>)}</div>
