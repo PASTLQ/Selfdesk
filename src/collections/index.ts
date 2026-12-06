@@ -4,7 +4,9 @@
  * (npm run check が「定義ファイルがあるのに ここに無い」ミスを検出する)
  */
 import type { CollectionDef } from '../core/collections'
+import { pm } from './pm'
 
 export const COLLECTIONS: CollectionDef[] = [
   // 例: import { books } from './books'  →  books,
+  pm,
 ]

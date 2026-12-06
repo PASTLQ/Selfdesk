@@ -77,7 +77,7 @@ await t('タグ(related): プロジェクト・やりたいこと自体を付け
 await t('保存されたデータ: wishes があり、旧 project 文字列が残っていない', async () => {
   const d = gh.data(); assert.equal(d.wishes.length, 1); assert.ok(d.tasks.every((x: any) => x.project === undefined)); assert.ok(d.tasks.some((x: any) => x.isProject && x.title === '仕事'))
 })
-await t('collection_*: スキーマが空でも安全にエラーを返す', async () => {
-  assert.deepEqual((await call('collection_schemas')).v, []); const r = await call('collection_add', { collection: 'nope', data: {} }); assert.equal(r.err, true)
+await t('collection_*: 未登録のコレクションは安全にエラーを返す', async () => {
+  assert.ok(Array.isArray((await call('collection_schemas')).v)); const r = await call('collection_add', { collection: 'nope', data: {} }); assert.equal(r.err, true)
 })
 console.log(`\n${n} tests passed (GitHub PUT ${gh.puts()}回)`); gh.close()
