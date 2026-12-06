@@ -135,3 +135,4 @@ docs/                 GOVERNANCE / EXTENDING / AI_CONNECT / CHANGELOG-DATA / こ
 - **GitHub の JSON 1 ファイル**: サーバー不要・無料・履歴が残る・AI も同じデータを触れる。規模が大きくなったら分割か DB への移行を検討(目安: data.json が 1MB を超える頃)。
 - **コレクション**: 単発ツールがバラバラの保存先を持つのを防ぎ、同期・AI・検索・参照を最初から使えるようにするため。
 - **リモート MCP は Workers + URL の合言葉**: 無料枠で常時稼働し、claude.ai/スマホのカスタムコネクタ(認証なし or OAuth のみ)に対応するため。OAuth 実装は重いので後回し。
+- PM のルール(構造の決め方・WBS の書き方・決定ログ・報告の型)は `docs/PM-RULES.md`。MCP の `GUIDE`(`mcp/src/tools.ts`)にも要約があり、両方を同じ内容に保つ。
