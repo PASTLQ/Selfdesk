@@ -7,7 +7,9 @@ export class ConflictError extends Error { constructor() { super('conflict') } }
 const b64enc = (s: string) => { const u = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(bin) }
 const b64dec = (s: string) => { const bin = atob(s.replace(/\n/g, '')); const u = Uint8Array.from(bin, c => c.charCodeAt(0)); return new TextDecoder().decode(u) }
 const url = (c: GhCfg, tail: string) => `${c.api || 'https://api.github.com'}/repos/${c.repo}${tail ? '/' + tail : ''}`
-const hdr = (c: GhCfg) => ({ Authorization: `Bearer ${c.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' })
+// GitHub API は User-Agent の無い通信を 403 で拒否する。ブラウザと Node は自動で付けるが、Cloudflare Workers は付けないので、ブラウザ以外では明示する
+const UA: Record<string, string> = typeof document === 'undefined' ? { 'User-Agent': 'selfdesk' } : {}
+const hdr = (c: GhCfg) => ({ Authorization: `Bearer ${c.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...UA })
 const enc = (p: string) => p.split('/').map(encodeURIComponent).join('/')
 
 async function fail(r: Response, what: string): Promise<never> {
