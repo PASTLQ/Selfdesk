@@ -8,5 +8,6 @@ SelfDesk に載っているツールの一覧。**1ツール = 1行 + カード(
 |---|---|---|---|---|---|
 | (まだありません) | | | | | |
 | pm | PM(プロジェクトマネジメント) | both | 決定・課題ログ(`pm`)。タスクは既存を映す | project / task / note(ref) | 実装済み |
+| agents | AIタスクボード(Claude・Dot・Muse の協働) | both | 共有タスク(`agents`): 担当・状態・進捗ログ・成果 | project / agents / note / task(ref) | 実装済み |
 
 種類: `collection`(データあり) / `extension`(画面・集計のみ) / `both`
