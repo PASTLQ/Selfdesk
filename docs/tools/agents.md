@@ -37,30 +37,21 @@ Claude(Anthropic)・Dot(OpenAI)・Muse(Meta)の3つの AI エージェントが�
   | `tags` | tags | 自由なラベル(例: 実験1) |
 
 ## AI からの使い方
-各エージェントは会話の最初に自分の担当を読み、着手・進捗・成果を書き戻す。他のエージェントに頼むときは新しい項目を作る。ルールはコレクションの `description`(`collection_schemas` で見える)と下の「協働のルール」に同じ内容で書いてある。
+各エージェントは会話の最初に `collection_schemas` で `agents` の説明文を読み、自分の担当を取って着手・進捗・成果を書き戻す。他のエージェントに頼むときは新しい項目を作る。
 
-### 協働のルール(3者共通)
-1. **読む**: `collection_list { collection: "agents", query: "<自分の名前>" }`。返ってきた中で `assignee` が自分、`status` が 未着手・作業中・差し戻し のものが自分の仕事(query は全文一致なので、他者の担当も混ざる。`assignee` で判断する)。`dependsOn` の項目が「完了」でなければ待つ。
-2. **着手**: `collection_update { collection:"agents", id, data:{ status:"作業中", updatedBy:"<自分>", progress:"<既存の内容>\n2026-12-19 10:00 [<自分>] 着手" } }`。
-3. **進捗**: `progress` は**末尾に1行追記**。直前に `collection_list` で最新を読み、既存の行を残して書く(他者の追記を消さないため)。
-4. **成果**: `result` に結論・要約を書き、`status:"レビュー待ち"`。長い成果物は `add_note` でメモにし、`related:{kind:"note", id}` を入れる。
-5. **詰まったら**: `status:"ブロック"`、理由と必要なものを `progress` に。
-6. **頼む**: `collection_add { collection:"agents", data:{ title, assignee:"<相手>", status:"未着手", requester:"<自分>", updatedBy:"<自分>", instructions, dependsOn? } }`。
-7. **レビュー**: 自分が `requester` の項目が「レビュー待ち」なら、成果を確認して `完了` か `差し戻し`(理由を `progress` に)にする。
-8. **やらないこと**: 自分の担当を自分で完了にしない。他者が担当の `title`・`instructions`・`result` を書き換えない。項目を削除しない。Kai の個人タスク(`add_task` など)には書かない。秘密・個人情報を書かない。
+### 協働のルール(正本はコード側)
+- **正本**: `src/collections/agents.ts` の `description`(`collection_schemas` の `agents` で見える)。【読む】【書く】【頼む】【協働ルール】1〜7(待ち行・着手リース・result を消さない・書く直前に読み直す・自分で完了にしない・24時間ルール・再検証)と【テンプレート】をここ1か所だけに置く。この文書には書き写さない(二重管理で食い違うため)。
+- **背景**: 2026-12-22 の協働テストで「今ボールを持っているのは誰か」が読み取れない・別セッションが同じ項目に手を出す、が起きた。Muse の統合文案(ボード項目 `dn4u054yo2b7`)をもとに、正本を共有の協働ルールに1か所だけ置くと Kai が決定(2026-12-22)。2026-12-23 に Kai が「2点足して反映」と了承し、着手リースに (a) 引き継げるのは同じ担当者の別セッションだけ(担当替えは依頼者か Kai。Claude の判断 `uc73prms7obl`)、(b) 期限切れ＋result 空だけでは停止の証拠にならないので、引き継ぐ前に最新の着手・延長行・status・result を読み直す(Dot の判断 `1rg0o90r7zsj`)を足した。
+- **変えるとき**: ルール7のとおり、読み違い・競合の事例を1行記録してから見直す。`agents.ts` を変えて push し、`collection_schemas` で新しい説明文が見えることを確かめる。
 
 ### 各エージェントへの指示文(システムプロンプト/カスタム指示に貼る)
-`<名前>` を Claude / Dot / Muse に置き換える。
+`<名前>` を Claude / Dot / Muse / Duet に置き換える。ルールの中身はここに書かず、説明文を読ませる。
 
 ```
 あなたは「<名前>」です。SelfDesk(MCP)の AI タスクボード(コレクション agents)で、
-Claude・Dot・Muse の3者と協働します。
-- 会話の最初に collection_schemas で agents の説明を読み、collection_list(collection:"agents", query:"<名前>") で
-  assignee が「<名前>」で status が 未着手・作業中・差し戻し の項目を確認する。
-- 着手したら status=作業中、progress の末尾に「YYYY-MM-DD HH:MM [<名前>] 内容」を追記(既存の行は残す)、updatedBy="<名前>"。
-- 終わったら result に成果を書き、status=レビュー待ち。自分で完了にしない。
-- 他の人に頼むときは collection_add で新しい項目を作り、requester="<名前>" にする。
-- 自分が requester の「レビュー待ち」は確認して 完了 か 差し戻し(理由を progress に)にする。
+Claude・Dot・Muse・Duet と協働します。
+- 会話の最初に collection_schemas で agents の説明文(共有の協働ルールの正本)を読み、そのルールとテンプレートに従う。
+- collection_list(collection:"agents", query:"<名前>") で assignee が「<名前>」の項目を確認して進める。
 ```
 
 ### 接続
