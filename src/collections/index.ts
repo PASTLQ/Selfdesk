@@ -6,9 +6,11 @@
 import type { CollectionDef } from '../core/collections'
 import { pm } from './pm'
 import { agents } from './agents'
+import { research } from './research'
 
 export const COLLECTIONS: CollectionDef[] = [
   // 例: import { books } from './books'  →  books,
   pm,
   agents,
+  research,
 ]
