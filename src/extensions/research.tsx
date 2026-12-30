@@ -8,7 +8,7 @@ import { registerView, registerCommand } from '../registry'
 import { useStore, useCollection, addExt, patchExt, delExt } from '../store'
 import { refTitle, refChoices, type Field } from '../core/collections'
 import { COLLECTIONS } from '../collections'
-import { research, KINDS, TARGETS, RATINGS } from '../collections/research'
+import { research, KINDS, RATINGS } from '../collections/research'
 import { today, fmtShort } from '../lib/date'
 import { go } from '../route'
 import { Sheet, Seg } from '../ui'
@@ -34,6 +34,8 @@ const CSS = `
 const str = (v: unknown) => (v == null ? '' : String(v))
 /** 評価が空の項目は「まだ見ていない」とみなす(AI が入れ忘れても絞り込みから漏れないように) */
 const ratingOf = (i: ExtItem) => str(i.rating) || UNSEEN
+/** 関係するもの。名前はデータ側だけに置き、公開されるコードには書かない */
+const targetsOf = (i: ExtItem) => (i.target as string[] | undefined) ?? []
 /** 画面で見える中身だけを検索する(id や更新時刻には当てない)。空白区切りはすべてを含むもの */
 const textOf = (i: ExtItem) => research.fields.filter(f => f.type !== 'ref').map(f => f.key === 'rating' ? ratingOf(i) : f.type === 'tags' ? ((i[f.key] as string[]) ?? []).join(' ') : str(i[f.key])).join('\n').toLowerCase()
 /** 新しい順。調べた日が同じ・無いものは追加順(新しいものが先頭)のまま */
@@ -57,8 +59,9 @@ function Research({ param }: { param?: string }) {
   const [q, setQ] = useState(''); const [kind, setKind] = useState(''); const [target, setTarget] = useState(''); const [rating, setRating] = useState('')
   const close = useCallback(() => go(C), [])
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
-  // 「両方」は MOSLATLR と mottory のどちらで絞っても出す
-  const hitTarget = (i: ExtItem) => !target || i.target === target || (i.target === '両方' && (target === 'MOSLATLR' || target === 'mottory'))
+  // 絞り込みの選択肢は、たまっているデータから作る
+  const targets = [...new Set(items.flatMap(targetsOf))].sort((a, b) => a.localeCompare(b, 'ja'))
+  const hitTarget = (i: ExtItem) => !target || targetsOf(i).includes(target)
   const shown = items.filter(i => (!kind || i.kind === kind) && hitTarget(i) && (!rating || ratingOf(i) === rating) && (!words.length || (t => words.every(w => t.includes(w)))(textOf(i)))).sort(byNewest)
   const filtered = !!(words.length || kind || target || rating)
   const clear = () => { setQ(''); setKind(''); setTarget(''); setRating('') }
@@ -68,7 +71,7 @@ function Research({ param }: { param?: string }) {
     <div className="row"><div className="grow"><input type="search" aria-label="調べものを検索" placeholder="名前や中身の言葉で検索" value={q} onChange={e => setQ(e.target.value)} /></div><button className="btn btn-primary" onClick={() => go(C + '/new')}>追加</button></div>
     <div className="rs-filters">
       <Pick label="種類" value={kind} onChange={setKind} options={KINDS} />
-      <Pick label="関係するもの" value={target} onChange={setTarget} options={TARGETS} />
+      <Pick label="関係するもの" value={target} onChange={setTarget} options={target && !targets.includes(target) ? [...targets, target] : targets} />
       <Pick label="Kaiの評価" value={rating} onChange={setRating} options={RATINGS} />
     </div>
     <div className="row small muted" role="status">{filtered ? `${items.length}件中 ${shown.length}件` : `${items.length}件`}{filtered && <button className="btn btn-quiet btn-sm" onClick={clear}>絞り込みを解除</button>}</div>
@@ -77,7 +80,7 @@ function Research({ param }: { param?: string }) {
         <b>{str(i.name) || '(無題)'}</b>
         {i.offering || i.insight ? <span className="small muted rs-lead">{str(i.offering || i.insight)}</span> : null}
         <span className="rs-meta"><span className="badge">{str(i.kind)}</span>
-          {i.target ? <span>{str(i.target)}</span> : null}{i.country ? <span>{str(i.country)}</span> : null}
+          {targetsOf(i).length ? <span>{targetsOf(i).join('・')}</span> : null}{i.country ? <span>{str(i.country)}</span> : null}
           <span className={ratingOf(i) === '近い' ? 'rs-near' : undefined}>{ratingOf(i)}</span>
           {i.verified === '一部未確認' ? <span className="rs-warn">一部未確認</span> : null}
           {i.researchedOn ? <span>{fmtShort(str(i.researchedOn))}</span> : null}</span>
@@ -106,7 +109,7 @@ function Detail({ i, onClose }: { i: ExtItem; onClose: () => void }) {
     <div className="stack" style={{ gap: 'var(--s4)' }}>
       <div className="stack" style={{ gap: 'var(--s2)' }}>
         <h2 className="title" style={{ overflowWrap: 'anywhere' }}>{str(i.name) || '(無題)'}</h2>
-        <span className="rs-meta"><span className="badge">{str(i.kind)}</span>{i.target ? <span>{str(i.target)}</span> : null}{i.country ? <span>{str(i.country)}</span> : null}{i.verified === '一部未確認' ? <span className="rs-warn">一部未確認</span> : null}</span>
+        <span className="rs-meta"><span className="badge">{str(i.kind)}</span>{targetsOf(i).length ? <span>{targetsOf(i).join('・')}</span> : null}{i.country ? <span>{str(i.country)}</span> : null}{i.verified === '一部未確認' ? <span className="rs-warn">一部未確認</span> : null}</span>
       </div>
       <div><h3 className="sec-h">Kaiの評価</h3><Seg value={ratingOf(i)} onChange={v => patchExt(C, i.id, { rating: v })} items={RATINGS.map(r => [r, r] as [string, string])} /></div>
       {body.map(section)}
@@ -125,7 +128,7 @@ function Form({ item, done }: { item: ExtItem | null; done: (id?: string) => voi
   const set = (k: string, v: unknown) => setCh(o => ({ ...o, [k]: v }))
   const missing = research.fields.filter(f => f.required && !str(val(f.key)).trim())
   const save = (e: React.FormEvent) => { e.preventDefault(); if (missing.length) return
-    const clean = (k: string, v: unknown) => k === 'tags' ? str(v).split(/[,、]/).map(s => s.trim()).filter(Boolean) : v === '' || (v as Ref | undefined)?.id === '' ? undefined : v
+    const clean = (k: string, v: unknown) => research.fields.find(f => f.key === k)?.type === 'tags' ? str(v).split(/[,、]/).map(s => s.trim()).filter(Boolean) : v === '' || (v as Ref | undefined)?.id === '' ? undefined : v
     const out = Object.fromEntries(Object.entries(ch).map(([k, v]) => [k, clean(k, v)]))
     if (item) { if (Object.keys(out).length) patchExt(C, item.id, out); done(item.id) } else done(addExt(C, out).id) }
   const input = (f: Field) => {

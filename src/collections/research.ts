@@ -1,23 +1,23 @@
 import { defineCollection } from '../core/collections'
 
 export const KINDS = ['会社', '事業の事例', '似た製品', 'その他'] as const
-export const TARGETS = ['MOSLATLR', 'mottory', '両方', 'その他'] as const
 export const RATINGS = ['まだ見ていない', '近い', '違う'] as const
 
 /** 調べた会社・事業の事例・似た製品をためる場所。画面は src/extensions/research.tsx、設計は docs/tools/research.md。 */
 export const research = defineCollection({
   id: 'research', label: '調べもの', version: 1, icon: 'search', customView: true,
   description: [
-    '調べた会社・事業の事例・似た製品を、1件=1項目でためる。Kai が MOSLATLR と mottory の参考に見返す。会社や事例や製品を調べ終えたとき、過去に調べたものを探すときに使う。作業の依頼は agents、決めたことは pm に置く。',
+    '調べた会社・事業の事例・似た製品を、1件=1項目でためる。Kai が自分のプロジェクトの参考に見返す。会社や事例や製品を調べ終えたとき、過去に調べたものを探すときに使う。作業の依頼は agents、決めたことは pm に置く。',
     '【足す前】collection_list(collection:"research", query:"<名前>") で同じものが無いか確かめる。あれば collection_update で足し、二重に作らない。',
     '【書く】collection_add で足す。rating は「まだ見ていない」を入れる。sources は必ず入れる。出典で確かめられない内容があれば verified を「一部未確認」にし、その箇所の本文に「(未確認)」と書く。分からない項目は推測で埋めず、空のままにする。',
+    '【関係するもの】target には、参考になる Kai のプロジェクト・ブランドの名前を配列で入れる(複数可)。既存の項目と同じ書き方にそろえる(collection_list で確かめる)。どれにも当たらなければ空にする。',
     '【触らない】rating と memo は Kai の欄。追加時の「まだ見ていない」以外は、Kai に頼まれたときだけ書く。',
   ].join('\n'),
   titleField: 'name',
   fields: [
     { key: 'name', label: '名前', type: 'text', required: true, help: '会社名・事例名・製品名' },
     { key: 'kind', label: '種類', type: 'select', options: [...KINDS], required: true, help: '会社=会社そのものの紹介 / 事業の事例=ある事業や取り組み / 似た製品=作りたいものに似た製品' },
-    { key: 'target', label: '関係するもの', type: 'select', options: [...TARGETS], help: 'どちらの参考になるか。両方=MOSLATLR と mottory の両方' },
+    { key: 'target', label: '関係するもの', type: 'tags', help: '参考になるプロジェクト・ブランドの名前。複数可。例: ["A", "B"]' },
     { key: 'country', label: '国', type: 'text', help: '例: 日本、デンマーク' },
     { key: 'offering', label: '何を作り、売っているか', type: 'longtext' },
     { key: 'products', label: '代表的な商品と価格', type: 'longtext', help: '1行に1つ。価格は通貨も書く' },

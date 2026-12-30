@@ -15,7 +15,7 @@ const call = async (name: string, args: unknown = {}) => {
 }
 const C = 'research'
 let n = 0; const t = async (name: string, fn: () => Promise<void>) => { await fn(); n++; console.log('ok', name) }
-const full = { name: 'テスト社', kind: '会社', target: '両方', country: '日本', offering: '文具', products: 'ノート 1000円', model: '直販', scale: '10人(2025年)', insight: '限定品', tryout: '予約販売', rating: 'まだ見ていない', verified: '一部未確認', sources: '会社概要 https://example.com/about', researcher: 'Dot', researchedOn: '2026-12-30', related: { kind: 'agents', id: 'a1' }, tags: ['文具'] }
+const full = { name: 'テスト社', kind: '会社', target: ['A', 'B'], country: '日本', offering: '文具', products: 'ノート 1000円', model: '直販', scale: '10人(2025年)', insight: '限定品', tryout: '予約販売', rating: 'まだ見ていない', verified: '一部未確認', sources: '会社概要 https://example.com/about', researcher: 'Dot', researchedOn: '2026-12-30', related: { kind: 'agents', id: 'a1' }, tags: ['文具'] }
 let id = ''
 
 await t('collection_schemas に research が出る', async () => {
